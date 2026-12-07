@@ -440,7 +440,7 @@ def test_opencode_presets_point_at_its_own_endpoint_for_each_api(tmp_path, monke
     assert "New sessions use OpenCode" in capsys.readouterr().out
     cfg = json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
     assert cfg["provider"] == "openai-responses" and cfg["api_base"] == "https://opencode.ai/inference/openai/v1"
-    assert cfg["api_key_env"] == "OPENCODE_API_KEY" and cfg["model"] == session.DEFAULT_MODEL
+    assert cfg["api_key_env"] == "OPENCODE_API_KEY" and cfg["model"] == "deepseek-v4.1-flash"
     # Claude through the same key speaks the Messages API, at its own address
     claude = session.SERVICES["opencode-claude"]
     assert claude["provider"] == "anthropic" and claude["api_key_env"] == "OPENCODE_API_KEY"
