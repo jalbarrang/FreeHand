@@ -48,6 +48,18 @@ except ImportError:                    # run as a script (container mode)
 
 COPILOT = "copilot"
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
+# Gateways that route and cache per conversation read the session from a header of their own.
+SESSION_HEADERS = {"openrouter.ai": "x-session-id", "opencode.ai": "x-opencode-session"}
+
+
+def session_headers(api_base: Any, session_id: str) -> dict[str, str]:
+    """The header the gateway at *api_base* reads the conversation from, empty for an address without one.
+    A gateway uses it to keep a session on one cache and to bill and monitor that session as one."""
+    host = (urllib.parse.urlparse(str(api_base or "")).hostname or "").lower()
+    for domain, name in SESSION_HEADERS.items():
+        if host == domain or host.endswith("." + domain):
+            return {name: session_id}
+    return {}
 
 
 class StreamFailure(Exception):
@@ -332,7 +344,9 @@ class Responses:
         if cfg.get("prompt_cache_key", True):
             # Session affinity. Without this header the ChatGPT sign-in route sent each call to a different cache:
             # 0 of 4 calls hit it on a 8K-token prefix; with it, 98% of the prefix was cached (2026-10-11).
-            headers["session_id"] = str(uuid.UUID(agent.meta["session_id"]))
+            session_id = str(uuid.UUID(agent.meta["session_id"]))
+            headers["session_id"] = session_id
+            headers.update(session_headers(cfg.get("api_base"), session_id))
         url = str(cfg["api_base"]).rstrip("/") + "/responses"
         agent.sending(body, "input")
         if self.steerable(agent):
@@ -955,8 +969,7 @@ class Chat:
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        if "openrouter.ai" in (urllib.parse.urlparse(str(agent.cfg["api_base"])).hostname or "").lower():
-            headers["x-session-id"] = str(uuid.UUID(agent.meta["session_id"]))
+        headers.update(session_headers(agent.cfg["api_base"], str(uuid.UUID(agent.meta["session_id"]))))
         url = str(agent.cfg["api_base"]).rstrip("/") + "/chat/completions"
         body = self.body(agent)
         agent.sending(body, "messages")
@@ -1127,6 +1140,7 @@ VERTEX = re.compile(r"(?P<root>https?://[^/]+/v1)/projects/(?P<project>[^/]+)/lo
 
 
 def anthropic_client(api_key: str, base_url: str, max_retries: int = 0, timeout: float = 300,
+                     headers: dict[str, str] | None = None,
                      google: bool = False) -> Any:
     """An SDK client. Loopback addresses (a local gateway, a test double) never go through a proxy: the SDK mounts the
     system proxy for every host, and unlike urllib it ignores the macOS proxy exception list, so 127.0.0.1 would be
@@ -1137,6 +1151,8 @@ def anthropic_client(api_key: str, base_url: str, max_retries: int = 0, timeout:
     the model in the path and the API version in the body."""
     import anthropic
     kwargs: dict[str, Any] = {"base_url": base_url, "max_retries": max_retries, "timeout": timeout}
+    if headers:
+        kwargs["default_headers"] = headers
     if urllib.parse.urlsplit(base_url).hostname in ("127.0.0.1", "localhost", "::1"):
         kwargs["http_client"] = anthropic.DefaultHttpxClient(
             mounts={"all://127.0.0.1": None, "all://localhost": None, "all://[::1]": None})
@@ -1421,8 +1437,10 @@ class Anthropic:
         if not token:
             raise HTTPStatusError(401, json.dumps({"error": {"type": "authentication_error", "message":
                                                              f"set {agent.cfg.get('api_key_env') or self.api_key_env}"}}))
-        client = anthropic_client(token, str(agent.cfg.get("api_base") or self.api_base),
-                                  timeout=response_timeout(agent), google=agent.cfg.get("auth") == "google")
+        base = str(agent.cfg.get("api_base") or self.api_base)
+        affinity = session_headers(base, str(uuid.UUID(agent.meta["session_id"])))
+        client = anthropic_client(token, base, timeout=response_timeout(agent),
+                                  google=agent.cfg.get("auth") == "google", headers=affinity)
         params = self.params(agent)
         points = self.cache_points(agent.request_ends, params["messages"])
         agent.sending(params, "messages", points)  # the SDK's own serialization may differ from json.dumps(params)

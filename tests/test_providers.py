@@ -430,6 +430,74 @@ def test_openrouter_reasoning_details_and_mistral_quirks_and_stream_options_fall
     assert m["cost_known"] is True and m["cost_usd"] == 0.0025
 
 
+def test_opencode_presets_point_at_its_own_endpoint_for_each_api(tmp_path, monkeypatch, capsys):
+    import io
+    import sys
+    from freehand import cli
+    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("oc-secret-key\n"))
+    assert cli.main(["login", "opencode"]) == 0
+    assert "New sessions use OpenCode" in capsys.readouterr().out
+    cfg = json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
+    assert cfg["provider"] == "openai-responses" and cfg["api_base"] == "https://opencode.ai/inference/openai/v1"
+    assert cfg["api_key_env"] == "OPENCODE_API_KEY" and cfg["model"] == session.DEFAULT_MODEL
+    # Claude through the same key speaks the Messages API, at its own address
+    claude = session.SERVICES["opencode-claude"]
+    assert claude["provider"] == "anthropic" and claude["api_key_env"] == "OPENCODE_API_KEY"
+    assert session.service_settings("opencode-claude")["api_base"] == "https://opencode.ai/inference/anthropic/v1"
+    assert cli.KEY_SERVICES["opencode-claude"][1] == claude["provider"]
+
+
+@pytest.mark.parametrize("base, header", [
+    ("https://openrouter.ai/api/v1", "x-session-id"),
+    ("https://opencode.ai/inference/openai/v1", "x-opencode-session"),
+    ("https://opencode.ai/inference/anthropic/v1", "x-opencode-session"),
+    ("https://api.openai.com/v1", ""),                 # a provider that keeps the session in the body
+    ("http://127.0.0.1:8080/v1", ""),                  # a server of the person's own
+    ("https://openrouter.ai.example.com/v1", ""),     # a look-alike host is not the gateway
+])
+def test_a_gateway_is_told_the_session_in_a_header_of_its_own(base, header):
+    assert providers.session_headers(base, "s-1") == ({header: "s-1"} if header else {})
+
+
+def test_every_provider_sends_that_header_when_its_address_has_one(tmp_path, monkeypatch):
+    import sys
+
+    from fakes import FakeResponses, say
+
+    def loopback(api_base, session_id):      # the runtime under test is its own module tree; give it the rule
+        return {"x-opencode-session": session_id}
+
+    def sent(srv):                          # header names are case-insensitive, and urllib re-cases them
+        return {k.lower(): v for k, v in srv.headers[0].items()}
+
+    srv = FakeResponses([[say("responses ok")]])
+    try:
+        h = make_session(tmp_path, srv.url)
+        runtime = load_runtime(h).Agent
+        monkeypatch.setattr(sys.modules["providers"], "session_headers", loopback)
+        assert runtime(h).run() == 0
+    finally:
+        srv.close()
+    assert sent(srv).get("x-opencode-session")                          # openai-responses
+
+    srv = FakeChat([{"content": "chat ok"}])
+    try:
+        h = chat_session(tmp_path / "chat", srv.url)
+        assert load_runtime(h).Agent(h).run() == 0
+    finally:
+        srv.close()
+    assert sent(srv).get("x-opencode-session")
+
+    srv = FakeAnthropic([[text("claude ok")]])
+    try:
+        h = anthropic_session(tmp_path / "claude", srv.url, monkeypatch)
+        assert load_runtime(h).Agent(h).run() == 0
+    finally:
+        srv.close()
+    assert sent(srv).get("x-opencode-session")
+
+
 def test_service_presets_configure_chat_sessions(tmp_path, monkeypatch, capsys):
     import io
     import sys

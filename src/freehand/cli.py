@@ -39,6 +39,8 @@ KEY_SERVICES = {
     "xai": ("xAI", providers.CHAT, "XAI_API_KEY"),
     "groq": ("Groq", providers.CHAT, "GROQ_API_KEY"),
     "mistral": ("Mistral", providers.CHAT, "MISTRAL_API_KEY"),
+    "opencode": ("OpenCode", providers.RESPONSES, "OPENCODE_API_KEY"),
+    "opencode-claude": ("OpenCode (Claude)", providers.ANTHROPIC, "OPENCODE_API_KEY"),
     "bedrock": ("Amazon Bedrock", providers.ANTHROPIC, "AWS_BEARER_TOKEN_BEDROCK"),
     "bedrock-openai": ("Bedrock (OpenAI API)", providers.CHAT, "AWS_BEARER_TOKEN_BEDROCK"),
     "azure": ("Azure OpenAI", providers.RESPONSES, "AZURE_OPENAI_API_KEY"),

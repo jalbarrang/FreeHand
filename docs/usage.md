@@ -44,6 +44,11 @@ list back at any time.
 
 Claude subscriptions cannot be used; Claude models need an API key.
 
+A gateway with a preset is signed in by name instead of by flags: `freehand login opencode` takes an OpenCode key
+(Console pay-as-you-go or a Go subscription) and sends every model its Responses API answers, and
+`freehand login opencode-claude` uses the same key to speak the Messages API for its Claude models. Both addresses
+are on `opencode.ai`, whose own session header Freehand sends so its prompt cache and billing stay per conversation.
+
 Choose a frontier model, such as GPT-6-astra, Claude Opus 5.5 or Gemini 4 Carbon. Freehand leaves the decisions to the
 model; with lower-tier models (GPT-6 Sol, Claude Sonnet 5.5, DeepSeek V4.1 Flash) the paper found each model's
 first-party harness scoring higher.

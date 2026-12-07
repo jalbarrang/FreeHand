@@ -86,6 +86,13 @@ SERVICES: dict[str, dict[str, Any]] = {
              "api_base": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b"},
     "mistral": {"label": "Mistral", "provider": providers.CHAT, "api_key_env": "MISTRAL_API_KEY",
                 "api_base": "https://api.mistral.ai/v1", "model": "mistral-large-4"},
+    # OpenCode (Go or Console) serves every API from one address per API and takes the same key for all of them;
+    # the model named here is the one its plan covers first, not the only one.
+    "opencode": {"label": "OpenCode", "provider": providers.RESPONSES, "api_key_env": "OPENCODE_API_KEY",
+                 "api_base": "https://opencode.ai/inference/openai/v1", "model": DEFAULT_MODEL},
+    "opencode-claude": {"label": "OpenCode (Claude)", "provider": providers.ANTHROPIC,
+                        "api_key_env": "OPENCODE_API_KEY",
+                        "api_base": "https://opencode.ai/inference/anthropic/v1", "model": "claude-opus-5-5"},
     # A Bedrock API key is sent as the Anthropic SDK's key or a bearer token; both routes have no GET /models, and
     # which models an account may call depends on the account and its region, so the model is only a starting point.
     "bedrock": {"label": "Amazon Bedrock", "provider": providers.ANTHROPIC, "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
